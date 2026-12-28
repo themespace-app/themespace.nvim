@@ -2,12 +2,12 @@
 
 <p>
   <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/license-dark.svg"><img src="docs/readme/license-light.svg" height="22" alt="license: MIT"></picture></a>
-  <a href="https://themespace.app/explore"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/themes-dark.svg"><img src="docs/readme/themes-light.svg" height="22" alt="themes: 425"></picture></a>
+  <a href="https://themespace.app/explore"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/themes-dark.svg"><img src="docs/readme/themes-light.svg" height="22" alt="themes: 447"></picture></a>
 </p>
 
 Run `:ThemeSpace`, move to a theme, press Enter. It stays the next time Neovim starts.
 
-- **425 themes come with it**, and the ones you already installed are in the same list.
+- **447 themes come with it**, and the ones you already installed are in the same list.
 - **The list looks like the theme under the cursor.** Leaving it changes nothing.
 - **Different themes for light and dark**, with Tab. Neovim follows your terminal.
 - **"My own settings"**, last in the list, goes back to what you had.
