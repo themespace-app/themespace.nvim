@@ -1,0 +1,23 @@
+*themespace.txt*	Pick a theme for Neovim
+
+:ThemeSpace						*:ThemeSpace*
+	Lists the themes, and looks like the one under the cursor. Those you
+	installed yourself are near the top, and Neovim's own are last.
+
+	<CR>	puts it on
+	<Tab>	for light and dark, light only, or dark only
+	/	finds one
+	q	closes, and changes nothing
+
+	What you pick stays the next time Neovim starts. "My own settings",
+	last in the list, forgets it.
+
+:colorscheme themespace					*themespace-colorscheme*
+	The theme you picked. You don't need this in your settings.
+
+The ThemeSpace hub						*themespace-hub*
+	If the hub has Neovim, its own themes are in the list, and a pick is
+	for every app in Neovim's group. Picking one that Neovim had changes
+	only Neovim.
+
+vim:tw=78:ts=8:ft=help:norl:
