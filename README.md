@@ -14,7 +14,7 @@ Run `:ThemeSpace`, move to a theme, press Enter. It stays the next time Neovim s
 - **Different themes for light and dark**, with Tab. Neovim follows your terminal.
 - **"My own settings"**, last in the list, goes back to what you had.
 
-It needs nothing else installed, and works offline. It contacts ThemeSpace only when you search there,
+It works offline, and needs nothing else installed but curl for searching online. It contacts ThemeSpace only when you search there,
 and sends only what you typed.
 
 ## Install it

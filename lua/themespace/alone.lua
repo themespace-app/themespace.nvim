@@ -27,6 +27,7 @@ local function kept(pick)
       found[half.id] = {
         id = half.id,
         name = half.name,
+        online = true,
         light = half.only ~= "dark" and (light.id == half.id and light or half).colors or nil,
         dark = half.only ~= "light" and (dark.id == half.id and dark or half).colors or nil,
       }
@@ -98,14 +99,18 @@ function M.read(text)
     end
     return found
   end
-  local themes = {}
+  local themes, ours = {}, {}
+  for _, theme in ipairs(M.list().themes) do
+    ours[theme.id] = theme
+  end
   for _, theme in ipairs(all.themes) do
     local id, name = type(theme) == "table" and theme.id, type(theme) == "table" and theme.name
-    if type(id) == "string" and id:find("^%w+$") and #id <= 16 and type(name) == "string" then
+    if type(id) == "string" and id:find("^%w[%w-]*$") and #id <= 64 and type(name) == "string" then
       local one = { id = id, name = vim.fn.strcharpart(name:gsub("%c", " "), 0, 60), online = true }
       one.light, one.dark = half(theme.light), half(theme.dark)
-      if one.light or one.dark then
-        themes[#themes + 1] = one
+      if ours[id] or one.light or one.dark then
+        -- One the plugin carries is that one.
+        themes[#themes + 1] = ours[id] or one
       end
     end
   end
