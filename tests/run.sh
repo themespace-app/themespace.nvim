@@ -18,17 +18,34 @@ step first
 step kept
 step own
 step none
+# A website with one theme, and with what it should never take.
+port=$(python3 - "$here/tests" "$home" <<'END'
+import subprocess, sys
+server = subprocess.Popen([sys.executable, sys.argv[1] + "/site.py", sys.argv[2]], stdout=subprocess.PIPE, text=True, start_new_session=True)
+open(sys.argv[2] + "/site.pid", "w").write(str(server.pid))
+print(server.stdout.readline().strip())
+END
+)
+trap 'kill "$(cat "$home/site.pid")"; rm -rf "$home"' EXIT
+export SITE="http://127.0.0.1:$port"
+step online
+step online_kept
+step forget
+export SITE="http://127.0.0.1:1"
+step no_internet
 # The hub, as the plugin sees it.
 hub="$home/hub"
 cat >"$hub" <<'END'
 #!/bin/sh
 [ "$3" = neovim ] || exit 1
+[ "$4" = --online ] && [ "$7" = "-moss" ] && echo '{"others":[],"themes":[{"id":"K7M2QX9A","name":"Moss","light":null,"dark":{"background":"#010203","foreground":"#ffffff","surface":"#111111","hover":"#222222","muted":"#888888","accent":"#ff00ff","syntaxString":"#00ff00","syntaxKeyword":"#0000ff","syntaxNumber":"#ff0000"}}]}'
 [ "$4" = --json ] && echo '{"others":["Zed"],"light":null,"dark":null,"themes":[{"id":"x","name":"From the hub","light":null,"dark":{"background":"#010203","foreground":"#ffffff","surface":"#111111","hover":"#222222","muted":"#888888","accent":"#ff00ff","syntaxString":"#00ff00","syntaxKeyword":"#0000ff","syntaxNumber":"#ff0000"}}]}'
-[ "$4" = x ] && printf 'highlight clear\nlet g:colors_name = "themespace-hub-auto"\n' >"$XDG_CONFIG_HOME/nvim/colors/themespace-hub-auto.vim"
+{ [ "$4" = x ] || [ "$4" = K7M2QX9A ]; } && printf 'highlight clear\nlet g:colors_name = "themespace-hub-auto"\n' >"$XDG_CONFIG_HOME/nvim/colors/themespace-hub-auto.vim"
 exit 0
 END
 chmod +x "$hub"
 echo "$hub" >"$XDG_DATA_HOME/themespace/program"
+step hub_looks
 step hub
 printf '#!/bin/sh\nexit 3\n' >"$hub"
 step not_in_hub

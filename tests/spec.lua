@@ -38,6 +38,21 @@ local function pick(name)
   press("<CR>")
 end
 
+--- Searches online the way a person does, and waits for what comes.
+local said
+vim.notify = function(text)
+  said = text
+end
+local function search(words, title)
+  said = nil
+  press("s" .. words .. "<CR>")
+  is(vim.wait(6000, function()
+    local now = vim.api.nvim_win_get_config(0).title
+    return said ~= nil or now and now[1][1] == " " .. title .. " "
+  end), true, "an answer for " .. words)
+end
+vim.g.themespace_server = vim.env.SITE
+
 local steps = {}
 function steps.first()
   is(vim.g.colors_name, "habamax", "installing it changes nothing")
@@ -84,7 +99,57 @@ end
 function steps.none()
   is(vim.g.colors_name, "habamax", "and it stays so")
 end
+function steps.online()
+  local lines = list()
+  local asked = vim.env.HOME .. "/asked"
+  is(vim.uv.fs_stat(asked), nil, "opening it asks nobody")
+  press("5j")
+  search("nobody", "ThemeSpace")
+  is(said, "ThemeSpace: No theme online has that name or code.", "it says so")
+  is(#vim.api.nvim_buf_get_lines(0, 0, -1, false), #lines, "and the list stays")
+  search("moss & co", "Online: moss & co")
+  is(vim.fn.readfile(asked)[2], "/api/plugins/neovim/themes?q=moss+%26+co", "only what was typed")
+  is(vim.inspect(vim.api.nvim_buf_get_lines(0, 0, -1, false)), vim.inspect({ "    Moss by Ada" }), "what isn't a theme is left out")
+  press("q")
+  is(#vim.api.nvim_buf_get_lines(0, 0, -1, false), #lines, "back in the list")
+  is(vim.api.nvim_win_get_cursor(0)[1], 6, "where it was")
+  search("", "New online")
+  press("<CR>")
+  is(color("Normal", "bg"), "#0b1a12", "one from there is on")
+end
+function steps.online_kept()
+  is(vim.g.colors_name, "themespace", "it stays")
+  is(color("Normal", "bg"), "#0b1a12", "in its colors")
+  is(list()[1], "  ● Moss by Ada", "and it's in the list from now on")
+  press("<Tab>")
+  is(vim.fn.search("Moss", "w"), 0, "not for light, which it doesn't have")
+  pick("Nord")
+  vim.o.background = "light"
+  is(color("Normal", "bg") ~= "#0b1a12", true, "light is another")
+  vim.o.background = "dark"
+  is(color("Normal", "bg"), "#0b1a12", "dark stays")
+end
+function steps.forget()
+  list()
+  pick("My own settings")
+  is(vim.g.colors_name, "habamax", "back to what the settings say")
+end
+function steps.no_internet()
+  local lines = list()
+  search("moss", "ThemeSpace")
+  is(said, "ThemeSpace: Couldn't reach ThemeSpace.", "it says so")
+  is(#vim.api.nvim_buf_get_lines(0, 0, -1, false), #lines, "and its own themes work")
+end
 -- With a stand-in for the hub's program.
+function steps.hub_looks()
+  list()
+  search("-moss", "Online: -moss")
+  is(vim.api.nvim_buf_get_lines(0, 0, -1, false)[1], "    Moss", "the hub asks")
+  press("<CR>")
+  is(vim.wait(4000, function()
+    return vim.g.colors_name == "themespace-hub-auto"
+  end), true, "and puts it on")
+end
 function steps.hub()
   local lines = list()
   is(vim.wo.winbar, "  Also changes Zed", "whom it changes too")

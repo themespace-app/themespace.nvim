@@ -8,11 +8,14 @@
 Run `:ThemeSpace`, move to a theme, press Enter. It stays the next time Neovim starts.
 
 - **447 themes come with it**, and the ones you already installed are in the same list.
+- **More online.** `s` searches [themespace.app](https://themespace.app/explore) for a name, an author
+  or a theme's code. What you pick there stays, also without internet.
 - **The list looks like the theme under the cursor.** Leaving it changes nothing.
 - **Different themes for light and dark**, with Tab. Neovim follows your terminal.
 - **"My own settings"**, last in the list, goes back to what you had.
 
-It works offline, contacts nobody, and needs nothing else installed.
+It needs nothing else installed, and works offline. It contacts ThemeSpace only when you search there,
+and sends only what you typed.
 
 ## Install it
 

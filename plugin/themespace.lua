@@ -87,8 +87,9 @@ local function program()
   return vim.trim(read(data .. "/themespace/program") or "")
 end
 
---- Asks the hub. `without` is for when there's none, or it doesn't have Neovim.
-local function hub(args, done, without)
+--- Asks the hub. `without` is for when there's none, or it doesn't have Neovim. `failed` gets
+--- what went wrong, or someone is told.
+local function hub(args, done, without, failed)
   local path = program()
   local ok = path ~= ""
     and pcall(
@@ -101,7 +102,7 @@ local function hub(args, done, without)
         elseif out.code == 3 then
           without()
         else
-          say(vim.trim(out.stderr))
+          (failed or say)(vim.trim(out.stderr))
         end
       end)
     )
@@ -197,13 +198,16 @@ local function half(theme, mode)
   return of(vim.o.background) or of("dark") or of("light")
 end
 
---- Shows `all`, and gives `pick` a theme and a mode, or nothing for the person's own.
-local function open(all, pick)
+--- Shows `all`, and gives `pick` a theme and a mode, or nothing for the person's own. `search`
+--- takes words, and gives the themes online or what went wrong.
+local function open(all, pick, search)
   local mode, shown, rows = 1, {}, all.themes
+  --- Where someone was in the list, while they're in what they found online.
+  local back
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].filetype = "themespace"
-  local width = math.min(56, vim.o.columns - 4)
+  local width = math.min(66, vim.o.columns - 4)
   local height = math.max(4, math.min(20, vim.o.lines - 6))
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
@@ -228,7 +232,7 @@ local function open(all, pick)
     local name = modes[mode]
     local for_mode = name == "both" and "light and dark" or name
     vim.api.nvim_win_set_config(win, {
-      footer = { { (" ⏎ put on · ⇥ for %s · / find · q close "):format(for_mode), "FloatFooter" } },
+      footer = { { (" ⏎ put on · ⇥ for %s · / find · s online · q %s "):format(for_mode, back and "back" or "close"), "FloatFooter" } },
       footer_pos = "center",
     })
   end
@@ -278,7 +282,7 @@ local function open(all, pick)
     end, rows)
     local lines = {}
     for i, theme in ipairs(shown) do
-      lines[i] = ("  %s %s"):format(theme.on and "●" or " ", theme.name)
+      lines[i] = ("  %s %s"):format(theme.on and "●" or " ", (theme.name:gsub("%c", " ")))
     end
     vim.bo[buf].modifiable = true
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
@@ -328,8 +332,49 @@ local function open(all, pick)
   local function close()
     pcall(vim.api.nvim_win_close, win, true)
   end
-  map("q", close)
-  map("<Esc>", close)
+  local function title(text)
+    vim.api.nvim_win_set_config(win, { title = " " .. text .. " ", title_pos = "center" })
+  end
+  local function leave()
+    if not back then
+      return close()
+    end
+    local row = back.row
+    rows, back = all.themes, nil
+    title("ThemeSpace")
+    draw()
+    vim.api.nvim_win_set_cursor(win, { math.min(row, #shown), 0 })
+    preview()
+  end
+  map("q", leave)
+  map("<Esc>", leave)
+  map("s", function()
+    local words = vim.fn.input({ prompt = "Search online, or type a theme's code: ", cancelreturn = "\27" })
+    if words == "\27" then
+      return
+    end
+    words = vim.trim(words)
+    title("Looking…")
+    search(words, function(found, why)
+      if not vim.api.nvim_win_is_valid(win) then
+        return
+      end
+      if not found or #found == 0 then
+        title(back and back.title or "ThemeSpace")
+        return say(why or "No theme online has that name or code.", not why and vim.log.levels.INFO or nil)
+      end
+      back = back or { row = vim.api.nvim_win_get_cursor(win)[1] }
+      back.title = words == "" and "New online" or "Online: " .. words
+      for _, theme in ipairs(found) do
+        theme.on = theme.id == all.light or theme.id == all.dark
+      end
+      rows = found
+      title(back.title)
+      draw()
+      vim.api.nvim_win_set_cursor(win, { 1, 0 })
+      preview()
+    end)
+  end)
   map("<Tab>", function()
     mode = mode % #modes + 1
     again()
@@ -423,7 +468,7 @@ local function without_hub()
       vim.o.background = theirs.background
       wear("themespace")
     end
-  end))
+  end, alone.search))
 end
 
 vim.api.nvim_create_user_command("ThemeSpace", function()
@@ -438,6 +483,15 @@ vim.api.nvim_create_user_command("ThemeSpace", function()
         -- The hub only tells Neovim when its theme isn't the one it had.
         wear("themespace-hub-auto")
       end, without_hub)
+    end, function(words, found)
+      local function failed(why)
+        found(nil, why)
+      end
+      hub({ "--online", "--json", "--", words }, function(answer)
+        found(vim.json.decode(answer).themes)
+      end, function()
+        failed("Neovim isn't in the ThemeSpace hub any more.")
+      end, failed)
     end))
   end, without_hub)
 end, { desc = "Pick a theme" })
