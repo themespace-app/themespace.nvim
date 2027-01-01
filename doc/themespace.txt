@@ -4,12 +4,22 @@
 	Lists the themes, and looks like the one under the cursor. Those you
 	installed yourself are near the top, and Neovim's own are last.
 
-	<CR>	puts it on
-	<Tab>	for light and dark, light only, or dark only
-	/	finds one
-	s	searches themespace.app, by a name, an author or a theme's code.
-		Nothing typed shows the newest
-	q	goes back, or closes and changes nothing
+	<CR>	puts it on, or opens a collection
+	<Tab>	the next tab, and <S-Tab> the one before. 1 to 6 open one
+	/	searches the tab that's open
+	f	makes it a favorite, or not any more
+	i	imports themes by their codes or links
+	x	takes an imported theme out of Mine
+	m	for light and dark, light only, or dark only
+	<Esc>	leaves the search, then the collection, then the list
+	q	closes, and changes nothing
+
+	All		everything in the list
+	Favorites	what you starred
+	Mine		what you imported, or had installed in Neovim
+	Official	the themes that come with ThemeSpace
+	Community	what people publish on themespace.app, the newest first
+	Collections	themes that belong together
 
 	What you pick stays the next time Neovim starts. "My own settings",
 	last in the list, forgets it.
@@ -18,13 +28,13 @@
 	The theme you picked. You don't need this in your settings.
 
 Online							*themespace-online*
-	Nothing is sent until you press s, and then only what you typed. A
-	theme from there is kept, so it stays without internet. It needs
-	curl, which most computers have.
+	Nothing is sent until you open Community or import, and then only
+	what you typed. A theme you pick, star or import is kept, so it stays
+	without internet. It needs curl, which most computers have.
 
 The ThemeSpace hub						*themespace-hub*
-	If the hub has Neovim, its own themes are in the list, and a pick is
-	for every app in Neovim's group. Picking one that Neovim had changes
-	only Neovim.
+	If the hub has Neovim, favorites and your own themes are the hub's,
+	and a pick is for every app in Neovim's group. Picking one that Neovim
+	had changes only Neovim.
 
 vim:tw=78:ts=8:ft=help:norl:

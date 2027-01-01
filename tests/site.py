@@ -14,6 +14,7 @@ def row(id, name, back, **more):
 
 moss = row("K7M2QX9A", "Moss\nby Ada", "0b1a12")
 nord = row("nord", "Nord", "000000")
+fern = row("KQMXHTZR", "Fern", "0a0b0c")
 bad = [
     row("../../x", "A path", "000000"),
     row("OKAY1", "No hex", "zzzzzz"),
@@ -28,7 +29,7 @@ class Site(BaseHTTPRequestHandler):
         with open(sys.argv[1] + "/asked", "a") as file:
             file.write(self.path + "\n")
         words = parse_qs(urlparse(self.path).query).get("q", [""])[0]
-        found = [*bad, moss] if words in ("", "moss & co") else [nord] if words == "nord" else []
+        found = [*bad, moss] if words in ("", "moss & co") else [nord] if words in ("nord", "BCDFG") else [fern] if words == "KQMXHTZR" else []
         body = json.dumps({"colors": names, "themes": found}).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))

@@ -2,20 +2,20 @@
 
 <p>
   <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/license-dark.svg"><img src="docs/readme/license-light.svg" height="22" alt="license: MIT"></picture></a>
-  <a href="https://themespace.app/explore"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/themes-dark.svg"><img src="docs/readme/themes-light.svg" height="22" alt="themes: 447"></picture></a>
+  <a href="https://themespace.app/explore"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/themes-dark.svg"><img src="docs/readme/themes-light.svg" height="22" alt="themes: 661"></picture></a>
 </p>
 
 Run `:ThemeSpace`, move to a theme, press Enter. It stays the next time Neovim starts.
 
-- **447 themes come with it**, and the ones you already installed are in the same list.
-- **More online.** `s` searches [themespace.app](https://themespace.app/explore) for a name, an author
-  or a theme's code. What you pick there stays, also without internet.
+- **661 themes come with it**, and the ones you already installed are in the same list.
+- **Tabs** for your favorites, your own, ThemeSpace's, what people share, and collections.
+- **More online.** Community has what people publish on [themespace.app](https://themespace.app/explore).
+  `i` imports a theme by its code or link. What you pick or star there stays, also without internet.
 - **The list looks like the theme under the cursor.** Leaving it changes nothing.
-- **Different themes for light and dark**, with Tab. Neovim follows your terminal.
+- **Different themes for light and dark**, with `m`. Neovim follows your terminal.
 - **"My own settings"**, last in the list, goes back to what you had.
 
-It works offline, and needs nothing else installed but curl for searching online. It contacts ThemeSpace only when you search there,
-and sends only what you typed.
+It works offline. Only Community and importing contact ThemeSpace. They send what you typed, and need curl.
 
 ## Install it
 

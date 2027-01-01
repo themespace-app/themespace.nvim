@@ -18,6 +18,29 @@ local function colors(names, text)
   return found
 end
 
+--- The person's favorites, by ID, and the themes from online that they starred or imported.
+local library_at = vim.fn.stdpath("state") .. "/themespace-library.json"
+local function library()
+  local file = io.open(library_at)
+  local ok, all = pcall(vim.json.decode, file and file:read("*a") or "", { luanil = { object = true } })
+  if file then
+    file:close()
+  end
+  all = ok and type(all) == "table" and all or {}
+  return { favorites = all.favorites or {}, themes = all.themes or {} }
+end
+
+--- Or why it couldn't.
+local function save(all)
+  vim.fn.mkdir(vim.fs.dirname(library_at), "p")
+  local file, why = io.open(library_at, "w")
+  if not file then
+    return why
+  end
+  file:write(vim.json.encode(all))
+  file:close()
+end
+
 --- What someone found online and wears, as the plugin doesn't carry it.
 local function kept(pick)
   local light, dark = vim.tbl_get(pick or {}, "light"), vim.tbl_get(pick or {}, "dark")
@@ -38,16 +61,88 @@ end
 
 --- Every theme, those worn now first.
 function M.list(pick)
-  local all = carried()
+  local all, mine = carried(), library()
   local worn, rest = kept(pick), {}
   local light, dark = vim.tbl_get(pick or {}, "light", "id"), vim.tbl_get(pick or {}, "dark", "id")
   for _, theme in ipairs(all.themes) do
     for _, mode in ipairs({ "light", "dark" }) do
       theme[mode] = theme[mode] and colors(all.colors, theme[mode])
     end
+    theme.official = true
     table.insert((theme.id == light or theme.id == dark) and worn or rest, theme)
   end
-  return { others = {}, light = light, dark = dark, themes = vim.list_extend(worn, rest) }
+  local known = {}
+  for _, theme in ipairs(worn) do
+    known[theme.id] = theme
+  end
+  for i = #mine.themes, 1, -1 do
+    local theme = mine.themes[i]
+    if known[theme.id] then
+      known[theme.id].mine = theme.mine
+    else
+      theme.online = true
+      table.insert(rest, 1, theme)
+    end
+  end
+  return {
+    others = {},
+    light = light,
+    dark = dark,
+    favorites = mine.favorites,
+    collections = all.collections,
+    themes = vim.list_extend(worn, rest),
+  }
+end
+
+--- Keeps a theme from online, and forgets it once it's neither starred nor imported.
+local function hold(all, theme)
+  all.themes = vim.tbl_filter(function(one)
+    return one.id ~= theme.id
+  end, all.themes)
+  if theme.online and (theme.mine or vim.tbl_contains(all.favorites, theme.id)) then
+    table.insert(all.themes, 1, {
+      id = theme.id,
+      name = theme.name,
+      light = theme.light,
+      dark = theme.dark,
+      mine = theme.mine,
+    })
+  end
+end
+
+--- Makes a theme a favorite, or not one any more.
+function M.star(theme, starred)
+  local all = library()
+  all.favorites = vim.tbl_filter(function(id)
+    return id ~= theme.id
+  end, all.favorites)
+  if starred then
+    table.insert(all.favorites, 1, theme.id)
+  end
+  hold(all, theme)
+  return save(all)
+end
+
+--- Puts a theme in Mine, or takes it out.
+function M.own(theme, mine)
+  local all = library()
+  theme.mine = mine or nil
+  hold(all, theme)
+  return save(all)
+end
+
+--- The codes in what someone pasted: codes, or links that end in one. Nothing if there's
+--- something else in it.
+function M.codes(text)
+  local found = {}
+  for word in text:gmatch("[^%s,]+") do
+    local code = word:gsub("[?#].*$", ""):gsub("/+$", ""):match("[^/]*$"):gsub("%-", ""):upper()
+    if #code < 5 or #code > 8 or code:find("[^BCDFGHJKLMNPQRSTVWXYZ]") then
+      return nil
+    end
+    found[#found + 1] = code
+  end
+  return #found > 0 and found or nil
 end
 
 --- The pick with a theme put on, for both modes, or the one it has or someone chose. Its
@@ -140,6 +235,29 @@ function M.search(words, done)
   if not ok then
     done(nil, "Searching online needs curl.")
   end
+end
+
+--- Gets the themes that codes or links name, from ThemeSpace, or says what went wrong.
+function M.import(text, done)
+  local codes, found = M.codes(text), {}
+  if not codes then
+    return done(nil, "That isn't a theme's code or link.")
+  end
+  local function next()
+    local code = table.remove(codes, 1)
+    if not code then
+      return done(found)
+    end
+    M.search(code, function(themes, why)
+      -- What a code names comes first.
+      if not themes or not themes[1] then
+        return done(nil, why or ("No theme you can open has the code %s."):format(code))
+      end
+      found[#found + 1] = themes[1]
+      next()
+    end)
+  end
+  next()
 end
 
 return M

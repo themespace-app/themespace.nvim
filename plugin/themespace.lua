@@ -198,16 +198,40 @@ local function half(theme, mode)
   return of(vim.o.background) or of("dark") or of("light")
 end
 
---- Shows `all`, and gives `pick` a theme and a mode, or nothing for the person's own. `search`
---- takes words, and gives the themes online or what went wrong.
-local function open(all, pick, search)
-  local mode, shown, rows = 1, {}, all.themes
-  --- Where someone was in the list, while they're in what they found online.
-  local back
+local community = "Community"
+local tabs = { "All", "Favorites", "Mine", "Official", community, "Collections" }
+local empty = {
+  Favorites = "Press f on a theme, and it's here next time.",
+  Mine = "Themes you import or install are here. Press i to import one.",
+  [community] = "Nobody has shared one yet.",
+}
+
+--- Shows `all`. `act` has what to do: `pick` with a theme and a mode, `search` with words for
+--- Community, `star`, `import` with codes, and `remove` where the list can.
+local function open(all, act)
+  local mode, tab, words, shown = 1, 1, "", {}
+  --- The collection that's open, and what people published by what was searched for.
+  local inside, online = nil, {}
+  local collections, starred, by_id = all.collections or {}, {}, {}
+  for _, id in ipairs(all.favorites or {}) do
+    starred[id] = true
+  end
+  for _, theme in ipairs(all.themes) do
+    if theme.id then
+      by_id[theme.id] = theme
+    end
+  end
+  -- Favorites are near the top, and stay put while someone stars a few.
+  local first, rest = {}, {}
+  for _, theme in ipairs(all.themes) do
+    table.insert((theme.on or starred[theme.id]) and first or rest, theme)
+  end
+  all.themes = vim.list_extend(first, rest)
+
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].filetype = "themespace"
-  local width = math.min(66, vim.o.columns - 4)
+  local width = math.min(76, vim.o.columns - 4)
   local height = math.max(4, math.min(20, vim.o.lines - 6))
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
@@ -223,28 +247,49 @@ local function open(all, pick, search)
   vim.wo[win].cursorline = true
   vim.wo[win].winfixbuf = true
 
-  local others = ""
-  if #all.others > 0 then
-    others = "  Also changes " .. table.concat(all.others, ", ")
-  end
-
-  local function frame()
-    local name = modes[mode]
-    local for_mode = name == "both" and "light and dark" or name
-    vim.api.nvim_win_set_config(win, {
-      footer = { { (" ⏎ put on · ⇥ for %s · / find · s online · q %s "):format(for_mode, back and "back" or "close"), "FloatFooter" } },
-      footer_pos = "center",
-    })
-  end
-
   local function current()
     return shown[vim.api.nvim_win_get_cursor(win)[1]]
+  end
+
+  --- What's open and what the keys do.
+  local function frame()
+    local title = #all.others > 0 and "ThemeSpace, also for " .. table.concat(all.others, ", ") or "ThemeSpace"
+    if words ~= "" then
+      title = "Search: " .. words
+    end
+    if vim.fn.strdisplaywidth(title) > width - 6 then
+      title = vim.fn.strcharpart(title, 0, width - 7) .. "…"
+    end
+    local name = modes[mode] == "both" and "light and dark" or modes[mode]
+    local keys = { "⏎ put on", "m " .. name, "f favorite", "/ search", "i import", "q close" }
+    if tabs[tab] == "Collections" and not inside then
+      keys = { "⏎ open", "/ search", "i import", "q close" }
+    elseif tabs[tab] == "Mine" and act.remove then
+      keys[3] = "x remove"
+    end
+    vim.api.nvim_win_set_config(win, {
+      title = " " .. title .. " ",
+      title_pos = "center",
+      footer = { { " " .. table.concat(keys, " · ") .. " ", "FloatFooter" } },
+      footer_pos = "center",
+    })
+    local bar = {}
+    for i, one in ipairs(tabs) do
+      bar[i] = ("%%#%s#%s%%*"):format(i == tab and "ThemeSpaceTab" or "ThemeSpaceQuiet", one)
+    end
+    -- The one that's open stays in sight in a narrow window.
+    table.insert(bar, math.max(1, tab - 1), "%<")
+    vim.wo[win].winbar = "  " .. table.concat(bar, "  "):gsub("%%<  ", "%%<")
   end
 
   --- The window looks like the theme under the cursor.
   local function preview()
     local theme = current()
-    local c = theme and half(theme, modes[mode])
+    local c = theme and not theme.inside and half(theme, modes[mode])
+    if not c then
+      -- As it was: a list of collections, or nothing found.
+      c = all.themes[1] and half(all.themes[1], "both")
+    end
     if not c then
       vim.api.nvim_win_set_hl_ns(win, 0)
       return
@@ -263,8 +308,9 @@ local function open(all, pick, search)
     set("WinBarNC", { fg = c.muted, bg = c.background })
     set("ThemeSpaceOn", { fg = c.accent })
     set("ThemeSpaceQuiet", { fg = c.muted })
+    set("ThemeSpaceTab", { fg = c.accent, bg = c.background, bold = true, underline = true })
     for i, one in ipairs(shown) do
-      local colors = half(one, modes[mode]) or {}
+      local colors = not one.inside and half(one, modes[mode]) or {}
       for j, name in ipairs(swatches) do
         set(("ThemeSpace%d_%d"):format(i, j), { fg = colors[name], bg = c.background })
       end
@@ -272,14 +318,56 @@ local function open(all, pick, search)
     vim.api.nvim_win_set_hl_ns(win, own)
   end
 
+  local function found(name)
+    return words == "" or name:lower():find(words:lower(), 1, true) ~= nil
+  end
+
+  --- What the tab has, and what to say when that's nothing.
+  local function rows()
+    local name = tabs[tab]
+    if name == "Collections" and not inside then
+      local list = {}
+      for _, one in ipairs(collections) do
+        list[#list + 1] = { inside = one, name = one.name }
+      end
+      return list, "There are no collections."
+    elseif name == community then
+      local got = online[words] or {}
+      if not got.themes then
+        return {}, "Looking…"
+      end
+      local none = words ~= "" and ("Nobody shared a theme called \u{201c}%s\u{201d}."):format(words) or nil
+      return got.themes, got.why or none
+    end
+    local list = {}
+    for _, theme in ipairs(inside and inside.themes or all.themes) do
+      theme = inside and by_id[theme] or theme
+      local fits = type(theme) == "table" and not (inside and theme.own)
+      if fits and name == "Favorites" then
+        fits = starred[theme.id]
+      elseif fits and name == "Mine" then
+        fits = theme.mine or theme.own and not theme.built_in
+      elseif fits and name == "Official" then
+        fits = theme.official
+      end
+      if fits and (not theme.forget or name == "All" and words == "") and found(theme.name) then
+        list[#list + 1] = theme
+      end
+    end
+    return list, words ~= "" and ("No theme here is called \u{201c}%s\u{201d}. Press 5 to look in Community."):format(words) or nil
+  end
+
   local function draw()
+    local list, none = rows()
     shown = vim.tbl_filter(function(theme)
-      -- One that Neovim had isn't for a mode.
-      if theme.own then
+      if theme.forget or theme.inside then
+        return true
+      elseif theme.own then
+        -- One that Neovim had isn't for a mode.
         return modes[mode] == "both"
       end
-      return theme.forget or half(theme, modes[mode]) ~= nil
-    end, rows)
+      return half(theme, modes[mode]) ~= nil
+    end, list)
     local lines = {}
     for i, theme in ipairs(shown) do
       lines[i] = ("  %s %s"):format(theme.on and "●" or " ", (theme.name:gsub("%c", " ")))
@@ -288,13 +376,22 @@ local function open(all, pick, search)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
     vim.bo[buf].modifiable = false
     vim.api.nvim_buf_clear_namespace(buf, space, 0, -1)
+    if #shown == 0 then
+      none = none or #list > 0 and ("None here are for %s."):format(modes[mode]) or empty[tabs[tab]] or ""
+      vim.api.nvim_buf_set_extmark(buf, space, 0, 0, { virt_text = { { "    " .. none, "ThemeSpaceQuiet" } }, virt_text_pos = "overlay" })
+    end
     for i, line in ipairs(lines) do
       local theme = shown[i]
       local parts = {}
-      if theme.own then
+      if theme.inside then
+        local count = #theme.inside.themes
+        parts[1] = { count .. (count == 1 and " theme" or " themes"), "ThemeSpaceQuiet" }
+      elseif theme.own then
         parts[1] = { theme.built_in and "built in  " or "installed  ", "ThemeSpaceQuiet" }
+      elseif starred[theme.id] then
+        parts[1] = { "★  ", "ThemeSpaceOn" }
       end
-      if half(theme, modes[mode]) then
+      if not theme.inside and half(theme, modes[mode]) then
         for j = 1, #swatches do
           parts[#parts + 1] = { "██", ("ThemeSpace%d_%d"):format(i, j) }
         end
@@ -307,83 +404,178 @@ local function open(all, pick, search)
         vim.api.nvim_buf_set_extmark(buf, space, i - 1, 2, { end_col = 5, hl_group = "ThemeSpaceOn" })
       end
     end
-    if others ~= "" then
-      vim.wo[win].winbar = others:gsub("%%", "%%%%")
-    end
     frame()
     preview()
   end
 
-  --- Draws again, and stays on the same theme.
-  local function again()
-    local theme = current()
+  --- Draws again, and goes to `theme`, or stays on the same one.
+  local function again(theme)
+    theme = theme or current()
     draw()
     for i, one in ipairs(shown) do
-      if one == theme then
+      if one == theme or theme and one.inside and one.inside == theme.inside then
         vim.api.nvim_win_set_cursor(win, { i, 0 })
       end
     end
     preview()
   end
+  local function top()
+    draw()
+    vim.api.nvim_win_set_cursor(win, { 1, 0 })
+    preview()
+  end
 
-  local function map(key, act)
-    vim.keymap.set("n", key, act, { buffer = buf, nowait = true, silent = true })
+  --- Asks what people published, once for the same words unless that failed.
+  local function look()
+    if tabs[tab] ~= community or online[words] and not online[words].why then
+      return
+    end
+    local asked, for_words = {}, words
+    online[for_words] = asked
+    act.search(for_words, function(got, why)
+      asked.why, asked.themes = why, {}
+      for _, theme in ipairs(got or {}) do
+        -- One that's in the list already is that one, and Official has ThemeSpace's own.
+        theme = by_id[theme.id] or theme
+        by_id[theme.id] = theme
+        if not theme.official then
+          table.insert(asked.themes, theme)
+        end
+      end
+      if vim.api.nvim_win_is_valid(win) and tabs[tab] == community and words == for_words then
+        top()
+      end
+    end)
+  end
+  local function go(to)
+    tab, inside = to, nil
+    look()
+    top()
+  end
+
+  local function map(key, run)
+    vim.keymap.set("n", key, run, { buffer = buf, nowait = true, silent = true })
   end
   local function close()
     pcall(vim.api.nvim_win_close, win, true)
   end
-  local function title(text)
-    vim.api.nvim_win_set_config(win, { title = " " .. text .. " ", title_pos = "center" })
-  end
-  local function leave()
-    if not back then
-      return close()
+  map("q", close)
+  -- A step back: the search, the collection, and then the window.
+  local function back()
+    if words ~= "" then
+      words = ""
+      look()
+      again()
+    elseif inside then
+      local was = { inside = inside }
+      inside = nil
+      again(was)
+    else
+      close()
     end
-    local row = back.row
-    rows, back = all.themes, nil
-    title("ThemeSpace")
-    draw()
-    vim.api.nvim_win_set_cursor(win, { math.min(row, #shown), 0 })
-    preview()
   end
-  map("q", leave)
-  map("<Esc>", leave)
-  map("s", function()
-    local words = vim.fn.input({ prompt = "Search online, or type a theme's code: ", cancelreturn = "\27" })
-    if words == "\27" then
-      return
-    end
-    words = vim.trim(words)
-    title("Looking…")
-    search(words, function(found, why)
-      if not vim.api.nvim_win_is_valid(win) then
-        return
-      end
-      if not found or #found == 0 then
-        title(back and back.title or "ThemeSpace")
-        return say(why or "No theme online has that name or code.", not why and vim.log.levels.INFO or nil)
-      end
-      back = back or { row = vim.api.nvim_win_get_cursor(win)[1] }
-      back.title = words == "" and "New online" or "Online: " .. words
-      for _, theme in ipairs(found) do
-        theme.on = theme.id == all.light or theme.id == all.dark
-      end
-      rows = found
-      title(back.title)
-      draw()
-      vim.api.nvim_win_set_cursor(win, { 1, 0 })
-      preview()
-    end)
-  end)
+  map("<Esc>", back)
+  map("<BS>", back)
   map("<Tab>", function()
+    go(tab % #tabs + 1)
+  end)
+  map("<S-Tab>", function()
+    go((tab - 2) % #tabs + 1)
+  end)
+  for i in ipairs(tabs) do
+    map(tostring(i), function()
+      go(i)
+    end)
+  end
+  map("m", function()
     mode = mode % #modes + 1
     again()
   end)
+  map("/", function()
+    local was = { words = words, tab = tab }
+    -- A search is for themes, not for the names of collections.
+    if tabs[tab] == "Collections" and not inside then
+      tab = 1
+    end
+    local typing = tabs[tab] ~= community
+      and vim.api.nvim_create_autocmd("CmdlineChanged", {
+        pattern = "@",
+        callback = function()
+          words = vim.trim(vim.fn.getcmdline())
+          top()
+          vim.cmd.redraw()
+        end,
+      })
+    local said = vim.fn.input({ prompt = "Search: ", default = words, cancelreturn = "\27" })
+    if typing then
+      vim.api.nvim_del_autocmd(typing)
+    end
+    if said == "\27" then
+      words, tab = was.words, was.tab
+      return again()
+    end
+    words = vim.trim(said)
+    look()
+    top()
+  end)
+  map("f", function()
+    local theme = current()
+    if not theme or not theme.id then
+      return theme and theme.own and say("Only ThemeSpace's themes can be favorites.", vim.log.levels.INFO)
+    end
+    local now = not starred[theme.id]
+    act.star(theme, now, function()
+      starred[theme.id] = now or nil
+      if by_id[theme.id] and not vim.tbl_contains(all.themes, theme) then
+        table.insert(all.themes, 1, theme)
+      end
+      if vim.api.nvim_win_is_valid(win) then
+        again()
+      end
+    end)
+  end)
+  map("i", function()
+    local text = vim.fn.input({ prompt = "Import, a theme's code or link: ", cancelreturn = "\27" })
+    if text == "\27" or vim.trim(text) == "" then
+      return
+    end
+    act.import(text, function(got)
+      if not vim.api.nvim_win_is_valid(win) then
+        return
+      end
+      local last
+      for _, theme in ipairs(got) do
+        last = by_id[theme.id] or theme
+        last.mine = not last.official or nil
+        if not vim.tbl_contains(all.themes, last) then
+          by_id[last.id] = last
+          table.insert(all.themes, 1, last)
+        end
+      end
+      words, inside, mode = "", nil, 1
+      -- What comes with ThemeSpace isn't in Mine.
+      tab = last.official and 4 or 3
+      again(last)
+    end)
+  end)
+  map("x", function()
+    local theme = current()
+    if theme and theme.mine and act.remove then
+      act.remove(theme, function()
+        theme.mine = nil
+        again()
+      end)
+    end
+  end)
   map("<CR>", function()
     local theme = current()
+    if theme and theme.inside then
+      inside = theme.inside
+      return top()
+    end
     close()
     if theme then
-      pick(theme, modes[mode])
+      act.pick(theme, modes[mode])
     end
   end)
   vim.api.nvim_create_autocmd("CursorMoved", { buffer = buf, callback = preview })
@@ -456,43 +648,88 @@ local function without_hub()
     return say("Neovim isn't in the ThemeSpace hub any more.")
   end
   local all, colors = with_installed(alone.list(kept()))
-  colors(open(all, function(theme, mode)
-    if theme.own or theme.forget then
-      return own(theme)
+  --- Says what went wrong, or goes on.
+  local function saved(why, done)
+    if why then
+      return say(why)
     end
-    if not kept() then
-      remember()
-    end
-    local pick = alone.with(kept(), theme, mode)
-    if keep(pick) then
-      vim.o.background = theirs.background
-      wear("themespace")
-    end
-  end, alone.search))
+    done()
+  end
+  colors(open(all, {
+    pick = function(theme, mode)
+      if theme.own or theme.forget then
+        return own(theme)
+      end
+      if not kept() then
+        remember()
+      end
+      local pick = alone.with(kept(), theme, mode)
+      if keep(pick) then
+        vim.o.background = theirs.background
+        wear("themespace")
+      end
+    end,
+    search = alone.search,
+    star = function(theme, starred, done)
+      saved(alone.star(theme, starred), done)
+    end,
+    remove = function(theme, done)
+      saved(alone.own(theme, false), done)
+    end,
+    import = function(text, done)
+      alone.import(text, function(found, why)
+        if not found then
+          return say(why)
+        end
+        for _, theme in ipairs(found) do
+          if not theme.official then
+            local failed = alone.own(theme, true)
+            if failed then
+              return say(failed)
+            end
+          end
+        end
+        done(found)
+      end)
+    end,
+  }))
 end
 
 vim.api.nvim_create_user_command("ThemeSpace", function()
   hub({ "--json" }, function(text)
     local all, colors = with_installed(vim.json.decode(text))
-    colors(open(all, function(theme, mode)
-      if theme.own or theme.forget then
-        return own(theme)
-      end
-      hub({ theme.id, "--mode", mode }, function()
-        keep(nil)
-        -- The hub only tells Neovim when its theme isn't the one it had.
-        wear("themespace-hub-auto")
-      end, without_hub)
-    end, function(words, found)
-      local function failed(why)
-        found(nil, why)
-      end
-      hub({ "--online", "--json", "--", words }, function(answer)
-        found(vim.json.decode(answer).themes)
-      end, function()
-        failed("Neovim isn't in the ThemeSpace hub any more.")
-      end, failed)
-    end))
+    local function gone()
+      say("Neovim isn't in the ThemeSpace hub any more.")
+    end
+    colors(open(all, {
+      pick = function(theme, mode)
+        if theme.own or theme.forget then
+          return own(theme)
+        end
+        hub({ theme.id, "--mode", mode }, function()
+          keep(nil)
+          -- The hub only tells Neovim when its theme isn't the one it had.
+          wear("themespace-hub-auto")
+        end, without_hub)
+      end,
+      search = function(words, found)
+        hub({ "--online", "--json", "--", words }, function(answer)
+          found(vim.json.decode(answer).themes)
+        end, function()
+          found(nil, "Neovim isn't in the ThemeSpace hub any more.")
+        end, function(why)
+          found(nil, why)
+        end)
+      end,
+      star = function(theme, _, done)
+        hub({ "--star", "--", theme.id }, done, gone)
+      end,
+      import = function(words, done)
+        hub({ "--import", "--json", "--", words }, function(answer)
+          done(vim.json.decode(answer).themes)
+        end, gone)
+      end,
+    }))
   end, without_hub)
 end, { desc = "Pick a theme" })
 
