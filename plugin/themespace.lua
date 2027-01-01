@@ -260,12 +260,12 @@ local function open(all, act)
     if vim.fn.strdisplaywidth(title) > width - 6 then
       title = vim.fn.strcharpart(title, 0, width - 7) .. "…"
     end
-    local name = modes[mode] == "both" and "light and dark" or modes[mode]
-    local keys = { "⏎ put on", "m " .. name, "f favorite", "/ search", "i import", "q close" }
+    local name = modes[mode] == "both" and "light+dark" or modes[mode]
+    local keys = { "⏎ put on", "⇥ tabs", "m " .. name, "f star", "/ search", "i import", "q close" }
     if tabs[tab] == "Collections" and not inside then
-      keys = { "⏎ open", "/ search", "i import", "q close" }
+      keys = { "⏎ open", "⇥ tabs", "/ search", "i import", "q close" }
     elseif tabs[tab] == "Mine" and act.remove then
-      keys[3] = "x remove"
+      keys[4] = "x remove"
     end
     vim.api.nvim_win_set_config(win, {
       title = " " .. title .. " ",
@@ -275,11 +275,13 @@ local function open(all, act)
     })
     local bar = {}
     for i, one in ipairs(tabs) do
-      bar[i] = ("%%#%s#%s%%*"):format(i == tab and "ThemeSpaceTab" or "ThemeSpaceQuiet", one)
+      bar[i] = ("%%#%s# %s %%*"):format(i == tab and "ThemeSpaceTab" or "ThemeSpaceQuiet", one)
     end
     -- The one that's open stays in sight in a narrow window.
     table.insert(bar, math.max(1, tab - 1), "%<")
-    vim.wo[win].winbar = "  " .. table.concat(bar, "  "):gsub("%%<  ", "%%<")
+    -- How many there are, so it's plain that there's more below.
+    local count = #shown > 0 and ("%%=%%#ThemeSpaceQuiet#%d%%*  "):format(#shown) or ""
+    vim.wo[win].winbar = " " .. table.concat(bar) .. count
   end
 
   --- The window looks like the theme under the cursor.
@@ -308,7 +310,7 @@ local function open(all, act)
     set("WinBarNC", { fg = c.muted, bg = c.background })
     set("ThemeSpaceOn", { fg = c.accent })
     set("ThemeSpaceQuiet", { fg = c.muted })
-    set("ThemeSpaceTab", { fg = c.accent, bg = c.background, bold = true, underline = true })
+    set("ThemeSpaceTab", { fg = c.background, bg = c.accent, bold = true })
     for i, one in ipairs(shown) do
       local colors = not one.inside and half(one, modes[mode]) or {}
       for j, name in ipairs(swatches) do

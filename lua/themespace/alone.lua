@@ -215,7 +215,7 @@ end
 --- Looks on ThemeSpace for a name, an author or a code, and gives the themes or what went
 --- wrong. It sends only that.
 function M.search(words, done)
-  local server = vim.g.themespace_server or "https://themespace.app"
+  local server = vim.g.themespace_server or vim.env.THEMESPACE_SERVER or "https://themespace.app"
   local function failed()
     done(nil, "Couldn't reach ThemeSpace.")
   end
